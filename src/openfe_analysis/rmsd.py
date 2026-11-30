@@ -148,20 +148,20 @@ class SymmetryCorrectedLigandRMSD(AnalysisBase):
         RDKit molecule corresponding to ``atomgroup``. If provided, it is
         used directly and ``guess_ligand_bonds`` does not need to be called.
         If ``None``, the RDKit molecule is derived from ``atomgroup`` via
-        ``convert_to("RDKIT")``.
+        ``convert_to("RDKIT")``. With ``heavy_atoms_only=True`` the molecule
+        must be sanitised (for example via ``Chem.SanitizeMol``), as the
+        number of hydrogens on each heavy atom is read from RDKit's valence
+        information.
     heavy_atoms_only : bool, default False
-        If True, compute the symmetry-corrected RMSD using
-        only heavy atoms. Hydrogen atoms are excluded from
-        the graph matching to avoid combinatorial growth
-        in the number of symmetry-equivalent mappings.
-
-        Heavy atoms are labelled by their atomic number
-        and number of attached hydrogens, preserving
-        hydrogen-dependent symmetry constraints (e.g.,
-        distinguishing the two nitrogen atoms in imidazole).
-        Note that heavy-atom RMSD values may differ from all-atom
-        RMSD values, as hydrogen displacements no longer contribute
-        to the calculation.
+        If ``True``, the RMSD is computed over heavy atoms only, and hydrogens
+        are left out of the symmetry matching. This avoids the combinatorial
+        growth in the number of equivalent atom mappings caused by methyl
+        groups and similar, which can make the analysis extremely slow.
+        Heavy atoms are labelled by atomic number and number of attached
+        hydrogens, so atoms that differ only in protonation (e.g. the two
+        nitrogens of imidazole) are never mapped onto each other. This
+        requires a sanitised ``rdmol``. The values differ from all-atom RMSDs,
+        as hydrogen displacements no longer contribute.
 
     Raises
     ------
@@ -177,6 +177,7 @@ class SymmetryCorrectedLigandRMSD(AnalysisBase):
         self,
         atomgroup: mda.AtomGroup,
         rdmol: Optional[Chem.Mol] = None,
+        *,
         heavy_atoms_only: bool = False,
         **kwargs,
     ):
@@ -232,7 +233,7 @@ class SymmetryCorrectedLigandRMSD(AnalysisBase):
     def _get_positions(self) -> np.ndarray:
         positions = self._ag.positions
         if self._atom_indices is not None:
-            return positions[self._atom_indices]
+            return positions[self._atom_indices]  # heavy atoms only
         return positions.copy()
 
     def _single_frame(self) -> None:
