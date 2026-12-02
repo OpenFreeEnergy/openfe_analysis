@@ -118,12 +118,11 @@ class ProLIFAnalysis:
         Static on purpose: ProLIF warns that an updating protein selection
         gives wrong results.
         """
-        return plf.select_over_trajectory(
-            self.universe,
-            traj,
-            f"protein and byres around {self.protein_cutoff} group ligand",
-            ligand=self.ligand_ag,
-        )
+        selection = f"protein and byres around {self.protein_cutoff} group ligand"
+        indices: set[int] = set()
+        for _ in traj:
+            indices.update(self.universe.select_atoms(selection, ligand=self.ligand_ag).ix)
+        return self.universe.atoms[sorted(indices)]
 
     def _build_fingerprint(
         self, interactions: Sequence[str] | Literal["all"] | None
