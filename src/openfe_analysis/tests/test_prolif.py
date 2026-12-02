@@ -2,6 +2,7 @@ import MDAnalysis as mda
 import numpy as np
 import prolif as plf
 import pytest
+from MDAnalysis.core.groups import UpdatingAtomGroup
 from rdkit.Chem import Lipinski
 
 from openfe_analysis.prolif import ProLIFAnalysis
@@ -54,14 +55,22 @@ def test_run_slice_sets_frames_times_nframes(universe, ligand_ag):
     assert len(analysis.times) == 3
     np.testing.assert_allclose(analysis.times, analysis.frames * universe.trajectory.dt)
 
+    # pocket is a static selection (not updating) over the analysed frames
+    assert not isinstance(analysis.protein_ag, UpdatingAtomGroup)
+    assert analysis.protein_ag.n_atoms > 0
 
-def test_run_parallel_matches_serial(universe, ligand_ag):
-    """n_jobs > 1 (the "queue" strategy) gives the same fingerprint as a serial run."""
+
+@pytest.mark.parametrize("n_jobs", [2, None])
+def test_run_parallel_matches_serial(universe, ligand_ag, n_jobs, monkeypatch):
+    """Parallel runs (n_jobs > 1 or None) give the same fingerprint as a serial run."""
+    # n_jobs=None uses all cores in ProLIF; cap it at 2 workers for the test
+    monkeypatch.setenv("PROLIF_N_JOBS", "2")
+
     serial = ProLIFAnalysis(universe, ligand_ag, interactions=["VdWContact"])
     serial.run(stop=4, n_jobs=1, progress=False)
 
     parallel = ProLIFAnalysis(universe, ligand_ag, interactions=["VdWContact"])
-    parallel.run(stop=4, n_jobs=2, progress=False)
+    parallel.run(stop=4, n_jobs=n_jobs, progress=False)
 
     assert len(parallel.ifp) == 4
     df_serial = serial.to_dataframe().sort_index().sort_index(axis=1)
@@ -74,6 +83,7 @@ def test_guess_bonds_enables_protein_chemistry(universe, ligand_ag):
     Test for protein connectivity
     """
     analysis = ProLIFAnalysis(universe, ligand_ag, interactions=["VdWContact"], guess_bonds=True)
+    analysis.run(stop=1, n_jobs=1, progress=False)
 
     # pick a residue from the pocket and check it has connectivity in RDKit
     universe.trajectory[0]
@@ -143,7 +153,7 @@ def test_waterbridge_empty_selection_warns_and_raises(universe, ligand_ag, monke
 
 
 def test_waterbridge_with_water_sets_parameters(ox2_solvated_complex_pdb):
-    """WaterBridge with waters present (SPC) configures the WaterBridge parameters."""
+    """WaterBridge with waters present (SPC) is configured and detected."""
     u = mda.Universe(ox2_solvated_complex_pdb)
     ligand_ag = u.select_atoms("resname UNK")
 
@@ -160,6 +170,10 @@ def test_waterbridge_with_water_sets_parameters(ox2_solvated_complex_pdb):
     assert set(analysis.fp.bridged_interactions) == {"WaterBridge"}
     assert analysis._parameters is not None
     assert "WaterBridge" in analysis._parameters
+
+    analysis.run(n_jobs=1, progress=False)
+    df = analysis.to_dataframe()
+    assert set(df.columns.get_level_values("interaction")) == {"WaterBridge"}
 
 
 def test_guess_bonds_false_skips_guessing(universe, ligand_ag):

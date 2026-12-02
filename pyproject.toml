@@ -21,7 +21,7 @@ dependencies = [
     'spyrmsd',
     'rdkit',
     'matplotlib',
-    'prolif',
+    'prolif>=2.1.0',
 ]
 description="Trajectory analysis of free energy calculations."
 readme="README.md"

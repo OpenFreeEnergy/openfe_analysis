@@ -10,7 +10,7 @@ dependencies:
   - openff-units
   - pip
   - tqdm
-  - prolif
+  - prolif>=2.1.0
   - pyyaml
   # for testing
   - coverage

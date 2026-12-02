@@ -5,7 +5,9 @@ from typing import Any, Literal, Sequence
 
 import MDAnalysis as mda
 import numpy as np
+import pandas as pd
 import prolif as plf
+from prolif.ifp import IFP
 
 from .utils.universe_utils import guess_atomgroup_bonds
 
@@ -24,8 +26,8 @@ class ProLIFAnalysis:
         Maximum WaterBridge interaction order (water-water interaction).
         Only used if "WaterBridge" is tracked.
     protein_cutoff
-        Distance cutoff in angstrom used to define the protein pocket
-        around the ligand.
+        Distance cutoff in angstrom used to define the protein pocket:
+        residues within this distance of the ligand in any analysed frame.
     water_cutoff
         Distance cutoff in angstrom used to define waters considered
         around the ligand/protein pocket.
@@ -74,7 +76,10 @@ class ProLIFAnalysis:
             )
             self._guess_prolif_bonds(water=wants_water)
 
-        self._setup_selections(protein_cutoff, water_cutoff)
+        self.protein_cutoff = protein_cutoff
+        # Pocket is selected in run(), over the analysed frames
+        self.protein_ag: mda.AtomGroup | None = None
+        self._setup_water_selection(protein_cutoff, water_cutoff)
 
         self.fp = self._build_fingerprint(interactions)
 
@@ -95,21 +100,29 @@ class ProLIFAnalysis:
             if waters.n_atoms:
                 guess_atomgroup_bonds(waters)
 
-    def _setup_selections(self, protein_cutoff: float, water_cutoff: float) -> None:
+    def _setup_water_selection(self, protein_cutoff: float, water_cutoff: float) -> None:
         """
-        Build the updating pocket and water selections around the ligand.
+        Build the updating water selection around the ligand and pocket.
+        Water moves a lot, so ProLIF recommends updating it every frame.
         """
-        self.protein_ag = self.universe.select_atoms(
-            f"protein and byres around {protein_cutoff} group ligand",
+        self.water_ag = self.universe.select_atoms(
+            f"({self.water_selection}) and byres around {water_cutoff} "
+            f"(group ligand or (protein and byres around {protein_cutoff} group ligand))",
             ligand=self.ligand_ag,
             updating=True,
         )
-        self.water_ag = self.universe.select_atoms(
-            f"({self.water_selection}) and byres around {water_cutoff} "
-            "(group ligand or group pocket)",
+
+    def _select_pocket(self, traj) -> mda.AtomGroup:
+        """
+        Select the protein residues near the ligand in any of the given frames.
+        Static on purpose: ProLIF warns that an updating protein selection
+        gives wrong results.
+        """
+        return plf.select_over_trajectory(
+            self.universe,
+            traj,
+            f"protein and byres around {self.protein_cutoff} group ligand",
             ligand=self.ligand_ag,
-            pocket=self.protein_ag,
-            updating=True,
         )
 
     def _build_fingerprint(
@@ -188,11 +201,12 @@ class ProLIFAnalysis:
         progress
             Show progress bar.
         n_jobs
-            Number of workers for parallel execution.
+            Number of workers for parallel execution. ``1`` runs serially; None
+            uses ProLIF's default (all CPU cores).
         parallel_strategy
             ProLIF parallel strategy. If None, this wrapper sets:
-              - "chunk" for n_jobs None/1
-              - "queue" for n_jobs > 1
+              - "chunk" for n_jobs=1
+              - "queue" otherwise (including n_jobs=None)
         converter_kwargs
             Two dicts: (ligand_kwargs, protein_kwargs) forwarded to the MDAnalysis→RDKit
             converter. If None, we default to:
@@ -207,7 +221,8 @@ class ProLIFAnalysis:
         # Due to FEReader trajectory only certain strategies work with the format
         if parallel_strategy is None:
             # avoid ProLIF trying to pickle FEReader/netCDF trajectory to auto-pick strategy
-            parallel_strategy = "chunk" if (n_jobs is None or n_jobs == 1) else "queue"
+            # n_jobs=None runs in parallel in ProLIF, so only n_jobs=1 is serial
+            parallel_strategy = "chunk" if n_jobs == 1 else "queue"
 
         _slice = slice(start, stop, step)
         traj = self.universe.trajectory[_slice]
@@ -217,6 +232,8 @@ class ProLIFAnalysis:
         self.frames = np.arange(s0, s1, s2, dtype=int)
         self.n_frames = len(self.frames)
         self.times = self.frames * self.universe.trajectory.dt
+
+        self.protein_ag = self._select_pocket(traj)
 
         if converter_kwargs is None:
             # Avoid Valence errors
@@ -239,13 +256,13 @@ class ProLIFAnalysis:
         return self
 
     @property
-    def ifp(self):
+    def ifp(self) -> dict[int, IFP] | None:
         """
         Convenience accessor for underlying ProLIF fingerprint results.
         """
         return getattr(self.fp, "ifp", None)
 
-    def to_dataframe(self, **kwargs):
+    def to_dataframe(self, **kwargs) -> pd.DataFrame:
         """
         Transform fingerprint results to pd.DataFrame.
         """
