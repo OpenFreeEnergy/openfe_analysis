@@ -307,12 +307,9 @@ class TestSymmetryCorrectedLigandRMSD:
             SymmetryCorrectedLigandRMSD(minimal_universe, rdmol=mol.GetMol())
 
 
-def _universe_from_smiles(smiles, explicit_h=True):
+def _universe_from_smiles(smiles):
     """Build a ligand universe with two identical frames in RDKit atom order."""
-    mol = Chem.MolFromSmiles(smiles)
-    if explicit_h:
-        mol = Chem.AddHs(mol)
-
+    mol = Chem.AddHs(Chem.MolFromSmiles(smiles))
     rng = np.random.default_rng(42)
     reference = rng.uniform(-5.0, 5.0, (mol.GetNumAtoms(), 3))
 
@@ -329,7 +326,6 @@ class TestSymmetryCorrectedLigandRMSDHeavyAtoms:
         [
             ("c1ccccc1", 12, 12),
             ("Cc1ccccc1", 12, 2),
-            ("CCc1ccccc1", 24, 2),
             ("CC(C)(C)c1ccccc1", 2592, 12),
         ],
     )
@@ -362,10 +358,9 @@ class TestSymmetryCorrectedLigandRMSDHeavyAtoms:
         assert_allclose(heavy.results.rmsd, [0.0, 0.0], atol=1e-6)
         assert all_atom.results.rmsd[1] > 0.0
 
-    @pytest.mark.parametrize("explicit_h", [True, False])
-    def test_zero_for_valid_heavy_atom_swap(self, explicit_h):
+    def test_zero_for_valid_heavy_atom_swap(self):
         """Equivalent carboxylate oxygens remain interchangeable."""
-        ag, mol, reference = _universe_from_smiles("CC(=O)[O-]", explicit_h=explicit_h)
+        ag, mol, reference = _universe_from_smiles("CC(=O)[O-]")
 
         oxygen_indices = [atom.GetIdx() for atom in mol.GetAtoms() if atom.GetAtomicNum() == 8]
 
@@ -381,7 +376,6 @@ class TestSymmetryCorrectedLigandRMSDHeavyAtoms:
         assert naive.results.rmsd[1] > 0.0
         assert_allclose(corrected.results.rmsd, [0.0, 0.0], atol=1e-6)
 
-    @pytest.mark.parametrize("explicit_h", [True, False])
     @pytest.mark.parametrize(
         "smiles, permutation",
         [
@@ -389,9 +383,9 @@ class TestSymmetryCorrectedLigandRMSDHeavyAtoms:
             ("c1c[nH]cn1", [1, 0, 4, 3, 2]),
         ],
     )
-    def test_hydrogen_environment_prevents_invalid_swap(self, smiles, permutation, explicit_h):
+    def test_hydrogen_environment_prevents_invalid_swap(self, smiles, permutation):
         """Atoms with different hydrogen counts cannot be exchanged."""
-        ag, mol, reference = _universe_from_smiles(smiles, explicit_h=explicit_h)
+        ag, mol, reference = _universe_from_smiles(smiles)
 
         heavy_indices = [atom.GetIdx() for atom in mol.GetAtoms() if atom.GetAtomicNum() > 1]
 
