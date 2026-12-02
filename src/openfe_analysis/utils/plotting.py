@@ -144,6 +144,17 @@ def plot_ligand_RMSD(time: list[float], data: list[np.ndarray]) -> plt.Figure:
     )
 
 
+def _wrap_dihedral(values: npt.ArrayLike, reference: float) -> np.ndarray:
+    """
+    Shift dihedrals by multiples of 2 pi so they lie within pi of ``reference``.
+
+    This stops a dihedral fluctuating around +/- pi from appearing to jump
+    between the two ends of the (-pi, pi] range.
+    """
+    values = np.asarray(values)
+    return reference + (values - reference + np.pi) % (2 * np.pi) - np.pi
+
+
 def plot_boresch_restraint(
     time_ps: npt.ArrayLike,
     restraint_data: Mapping[str, Sequence[npt.ArrayLike]],
@@ -160,15 +171,16 @@ def plot_boresch_restraint(
     time_ps : ArrayLike
         Time in picoseconds of the analysed frames, shared by all windows.
     restraint_data : Mapping[str, Sequence[ArrayLike]]
-        The ``BoreschRestraintAnalysis`` results, keyed by ``bond``,
-        ``angle1``, ``angle2``, ``dihedral1``, ``dihedral2`` and
-        ``dihedral3``. Each value is a sequence with one time series
-        per lambda window.
-        Bonds are in Å, angles and dihedrals in radians.
+        The ``BoreschRestraintAnalysis`` results, keyed by ``r_aA``,
+        ``theta_A``, ``theta_B``, ``phi_A``, ``phi_B`` and ``phi_C``.
+        Each value is a sequence with one time series per lambda window.
+        Distances are in Å, angles and dihedrals in radians.
     reference_values : Mapping[str, float] | None
         Equilibrium restraint values, keyed by the same quantities as
         ``restraint_data`` and expressed in the same units.
-        Reference values are drawn as dashed horizontal lines.
+        Reference values are drawn as dashed horizontal lines, and
+        dihedrals with a reference value are shifted by multiples of
+        2 pi to lie within pi of it.
     windows : Sequence[int] | None
         Lambda window indices to plot (negative indices count from the
         end). Defaults to the first and last window.
@@ -180,25 +192,32 @@ def plot_boresch_restraint(
     -------
     matplotlib.figure.Figure
         Figure containing the six restraint time-series plots.
+        Angles and dihedrals are plotted in degrees.
 
     Raises
     ------
     ValueError
-        If ``restraint_data`` contains no windows, ``windows`` is empty
-        or contains out-of-range indices, ``window_labels`` does not
-        match ``windows`` in length, or ``reference_values`` contains
-        unknown keys.
+        If ``restraint_data`` is missing a quantity or contains no windows,
+        ``windows`` is empty or contains out-of-range indices,
+        ``window_labels`` does not match ``windows`` in length, or
+        ``reference_values`` contains unknown keys.
     """
     quantities = {
-        "bond": "Bond [Å]",
-        "angle1": "Angle 1 [rad]",
-        "angle2": "Angle 2 [rad]",
-        "dihedral1": "Dihedral 1 [rad]",
-        "dihedral2": "Dihedral 2 [rad]",
-        "dihedral3": "Dihedral 3 [rad]",
+        "r_aA": r"$r_{aA}$ (H0-G0) [Å]",
+        "theta_A": r"$\theta_A$ (H1-H0-G0) [°]",
+        "theta_B": r"$\theta_B$ (H0-G0-G1) [°]",
+        "phi_A": r"$\phi_A$ (H2-H1-H0-G0) [°]",
+        "phi_B": r"$\phi_B$ (H1-H0-G0-G1) [°]",
+        "phi_C": r"$\phi_C$ (H0-G0-G1-G2) [°]",
     }
+    dihedrals = {"phi_A", "phi_B", "phi_C"}
 
-    n_windows = len(restraint_data["bond"])
+    missing = quantities.keys() - restraint_data.keys()
+
+    if missing:
+        raise ValueError(f"restraint_data is missing keys: {sorted(missing)}")
+
+    n_windows = len(restraint_data["r_aA"])
     if not n_windows:
         raise ValueError("restraint_data contains no windows")
 
@@ -226,14 +245,25 @@ def plot_boresch_restraint(
     if unknown:
         raise ValueError(f"Unknown keys in reference_values: {sorted(unknown)}")
 
-    fig, axes = plt.subplots(2, 3, figsize=(8, 4), sharex=True, layout="constrained")
+    fig, axes = plt.subplots(2, 3, figsize=(9, 4.5), sharex=True, layout="constrained")
 
     for ax, (key, y_label) in zip(axes.flat, quantities.items()):
-        for window, label in zip(windows, window_labels):
-            ax.plot(time_ps, restraint_data[key][window], label=label)
+        reference = reference_values.get(key)
 
-        if key in reference_values:
-            ax.axhline(reference_values[key], linestyle="--", color="black", label="Reference")
+        for window, label in zip(windows, window_labels):
+            values = np.asarray(restraint_data[key][window])
+
+            if key in dihedrals and reference is not None:
+                values = _wrap_dihedral(values, reference)
+
+            if key != "r_aA":
+                values = np.degrees(values)
+            ax.plot(time_ps, values, label=label)
+
+        if reference is not None:
+            if key != "r_aA":
+                reference = np.degrees(reference)
+            ax.axhline(reference, linestyle="--", color="black", label="Reference")
 
         ax.set_ylabel(y_label)
 
