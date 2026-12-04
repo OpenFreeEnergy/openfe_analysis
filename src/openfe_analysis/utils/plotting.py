@@ -1,7 +1,12 @@
 # This code is part of OpenFE and is licensed under the MIT license.
 # For details, see https://github.com/OpenFreeEnergy/openfe
+from collections.abc import Mapping, Sequence
+
 import matplotlib.pyplot as plt
 import numpy as np
+import numpy.typing as npt
+from matplotlib.artist import Artist
+from matplotlib.figure import Figure
 
 
 def plot_2D_rmsd(data: list[np.ndarray] | list[list[float]], vmax: float = 5.0) -> plt.Figure:
@@ -137,3 +142,145 @@ def plot_ligand_RMSD(time: list[float], data: list[np.ndarray]) -> plt.Figure:
         ylabel=r"RMSD ($\AA$)",
         title="Ligand RMSD",
     )
+
+
+def _wrap_dihedral(values: npt.ArrayLike, reference: float) -> np.ndarray:
+    """
+    Shift dihedrals by multiples of 2 pi so they lie within pi of ``reference``.
+
+    This stops a dihedral fluctuating around +/- pi from appearing to jump
+    between the two ends of the (-pi, pi] range.
+    """
+    values = np.asarray(values)
+    return reference + (values - reference + np.pi) % (2 * np.pi) - np.pi
+
+
+def plot_boresch_restraint(
+    time_ps: npt.ArrayLike,
+    restraint_data: Mapping[str, Sequence[npt.ArrayLike]],
+    reference_values: Mapping[str, float] | None = None,
+    *,
+    windows: Sequence[int] | None = None,
+    window_labels: Sequence[str] | None = None,
+) -> Figure:
+    """
+    Plot Boresch restraint analysis results for selected lambda windows.
+
+    Parameters
+    ----------
+    time_ps : ArrayLike
+        Time in picoseconds of the analysed frames, shared by all windows.
+    restraint_data : Mapping[str, Sequence[ArrayLike]]
+        The ``BoreschRestraintAnalysis`` results, keyed by ``r_aA``,
+        ``theta_A``, ``theta_B``, ``phi_A``, ``phi_B`` and ``phi_C``.
+        Each value is a sequence with one time series per lambda window.
+        Distances are in Å, angles and dihedrals in radians.
+    reference_values : Mapping[str, float] | None
+        Equilibrium restraint values, keyed by the same quantities as
+        ``restraint_data`` and expressed in the same units.
+        Reference values are drawn as dashed horizontal lines, and
+        dihedrals with a reference value are shifted by multiples of
+        2 pi to lie within pi of it.
+    windows : Sequence[int] | None
+        Lambda window indices to plot (negative indices count from the
+        end). Defaults to the first and last window.
+    window_labels : Sequence[str] | None
+        Legend labels, one per entry of ``windows``.
+        Defaults to ``lambda_{index}``, using non-negative indices.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        Figure containing the six restraint time-series plots.
+        Angles and dihedrals are plotted in degrees.
+
+    Raises
+    ------
+    ValueError
+        If ``restraint_data`` is missing a quantity or contains no windows,
+        ``windows`` is empty or contains out-of-range indices,
+        ``window_labels`` does not match ``windows`` in length, or
+        ``reference_values`` contains unknown keys.
+    """
+    quantities = {
+        "r_aA": r"$r_{aA}$ (H0-G0) [Å]",
+        "theta_A": r"$\theta_A$ (H1-H0-G0) [°]",
+        "theta_B": r"$\theta_B$ (H0-G0-G1) [°]",
+        "phi_A": r"$\phi_A$ (H2-H1-H0-G0) [°]",
+        "phi_B": r"$\phi_B$ (H1-H0-G0-G1) [°]",
+        "phi_C": r"$\phi_C$ (H0-G0-G1-G2) [°]",
+    }
+    dihedrals = {"phi_A", "phi_B", "phi_C"}
+
+    missing = quantities.keys() - restraint_data.keys()
+
+    if missing:
+        raise ValueError(f"restraint_data is missing keys: {sorted(missing)}")
+
+    n_windows = len(restraint_data["r_aA"])
+    if not n_windows:
+        raise ValueError("restraint_data contains no windows")
+
+    if windows is None:
+        windows = [0, n_windows - 1] if n_windows > 1 else [0]
+
+    windows = list(windows)
+    if not windows:
+        raise ValueError("At least one window must be selected")
+
+    if any(not -n_windows <= w < n_windows for w in windows):
+        raise ValueError(
+            f"Window indices must be in [-{n_windows}, {n_windows - 1}], got {windows}"
+        )
+
+    windows = [w % n_windows for w in windows]
+
+    if window_labels is None:
+        window_labels = [f"lambda_{w}" for w in windows]
+    elif len(window_labels) != len(windows):
+        raise ValueError("window_labels must match windows in length")
+
+    reference_values = reference_values or {}
+    unknown = reference_values.keys() - quantities.keys()
+    if unknown:
+        raise ValueError(f"Unknown keys in reference_values: {sorted(unknown)}")
+
+    fig, axes = plt.subplots(2, 3, figsize=(9, 4.5), sharex=True, layout="constrained")
+
+    for ax, (key, y_label) in zip(axes.flat, quantities.items()):
+        reference = reference_values.get(key)
+
+        for window, label in zip(windows, window_labels):
+            values = np.asarray(restraint_data[key][window])
+
+            if key in dihedrals and reference is not None:
+                values = _wrap_dihedral(values, reference)
+
+            if key != "r_aA":
+                values = np.degrees(values)
+            ax.plot(time_ps, values, label=label)
+
+        if reference is not None:
+            if key != "r_aA":
+                reference = np.degrees(reference)
+            ax.axhline(reference, linestyle="--", color="black", label="Reference")
+
+        ax.set_ylabel(y_label)
+
+    for ax in axes[-1]:
+        ax.set_xlabel("Time [ps]")
+
+    legend_entries: dict[str, Artist] = {}
+    for ax in axes.flat:
+        handles, labels = ax.get_legend_handles_labels()
+        legend_entries.update(zip(labels, handles))
+
+    fig.legend(
+        handles=legend_entries.values(),
+        labels=legend_entries.keys(),
+        loc="outside lower center",
+        ncols=min(len(legend_entries), 4),
+        frameon=False,
+    )
+
+    return fig
