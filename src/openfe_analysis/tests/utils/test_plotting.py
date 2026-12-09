@@ -97,14 +97,23 @@ def test_selected_windows_and_labels(time_ps, restraint_data):
     )
 
     assert legend_labels(fig) == ["mid", "end"]
+    assert all(ax.get_xlabel() == "Time [ns]" for ax in fig.axes[3:])
 
     for ax, key in zip(fig.axes, KEYS):
         first, last = ax.lines
 
-        np.testing.assert_array_equal(first.get_xdata(), time_ps)
-        np.testing.assert_array_equal(last.get_xdata(), time_ps)
+        np.testing.assert_allclose(first.get_xdata(), time_ps / 1000)
+        np.testing.assert_allclose(last.get_xdata(), time_ps / 1000)
         np.testing.assert_allclose(first.get_ydata(), plotted(key, restraint_data[key][1]))
         np.testing.assert_allclose(last.get_ydata(), plotted(key, restraint_data[key][-1]))
+    plt.close(fig)
+
+
+def test_windows_as_numpy_array(time_ps, restraint_data):
+    # Not a list, but supported at runtime: the empty check uses len()
+    fig = plot_boresch_restraint(time_ps, restraint_data, windows=np.array([1, -1]))
+
+    assert legend_labels(fig) == ["lambda_1", "lambda_3"]
     plt.close(fig)
 
 
@@ -177,10 +186,32 @@ def test_missing_restraint_key_raises(time_ps, restraint_data):
         ({"windows": [4]}, "Window indices must be in"),
         ({"windows": [-5]}, "Window indices must be in"),
         ({"windows": []}, "At least one window"),
+        ({"windows": [0, -4]}, "must not contain duplicates"),
+        ({"windows": [0, 1], "window_labels": ["same", "same"]}, "must be unique"),
         ({"window_labels": ["only one"]}, "window_labels must match"),
+        ({"windows": [0, 1], "window_labels": "AB"}, "not a single string"),
         ({"reference_values": {"phi_a": 0.0}}, "Unknown keys.*phi_a"),
     ],
 )
 def test_invalid_input_raises(time_ps, restraint_data, kwargs, match):
     with pytest.raises(ValueError, match=match):
         plot_boresch_restraint(time_ps, restraint_data, **kwargs)
+
+
+@pytest.mark.parametrize("n_windows", [3, 5])
+def test_inconsistent_window_count_raises(time_ps, restraint_data, n_windows):
+    restraint_data["phi_C"] = [np.zeros_like(time_ps)] * n_windows
+    with pytest.raises(ValueError, match="same number of windows"):
+        plot_boresch_restraint(time_ps, restraint_data)
+
+
+@pytest.mark.parametrize("windows", [[0, 1.0], [0, "1"], np.array([0.0, 1.0])])
+def test_non_integer_windows_raises(time_ps, restraint_data, windows):
+    with pytest.raises(TypeError, match="windows must contain integers"):
+        plot_boresch_restraint(time_ps, restraint_data, windows=windows)
+
+
+def test_no_windows_raises(time_ps):
+    restraint_data = {key: [] for key in KEYS}
+    with pytest.raises(ValueError, match="contains no windows"):
+        plot_boresch_restraint(time_ps, restraint_data)

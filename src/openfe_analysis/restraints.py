@@ -14,6 +14,21 @@ class BoreschRestraintAnalysis(AnalysisBase):
         guest atoms), matching the atom ordering used by
         ``openfe.protocols.restraint_utils.geometry.boresch``.
 
+    Attributes
+    ----------
+    results.r_aA : numpy.ndarray
+        H0-G0 distance per frame, in Å.
+    results.theta_A : numpy.ndarray
+        H1-H0-G0 angle per frame, in radians.
+    results.theta_B : numpy.ndarray
+        H0-G0-G1 angle per frame, in radians.
+    results.phi_A : numpy.ndarray
+        H2-H1-H0-G0 dihedral per frame, in radians, in (-pi, pi].
+    results.phi_B : numpy.ndarray
+        H1-H0-G0-G1 dihedral per frame, in radians, in (-pi, pi].
+    results.phi_C : numpy.ndarray
+        H0-G0-G1-G2 dihedral per frame, in radians, in (-pi, pi].
+
     Raises
     ------
     ValueError
@@ -22,17 +37,17 @@ class BoreschRestraintAnalysis(AnalysisBase):
     Notes
     -----
     Results follow the naming of ``openfe``'s ``BoreschRestraintGeometry``,
-    without the ``0`` suffix that marks equilibrium values there:
-
-    * ``results.r_aA``: H0-G0 distance, in Angstrom
-    * ``results.theta_A``: H1-H0-G0 angle, in radians
-    * ``results.theta_B``: H0-G0-G1 angle, in radians
-    * ``results.phi_A``: H2-H1-H0-G0 dihedral, in radians, in (-pi, pi]
-    * ``results.phi_B``: H1-H0-G0-G1 dihedral, in radians, in (-pi, pi]
-    * ``results.phi_C``: H0-G0-G1-G2 dihedral, in radians, in (-pi, pi]
-
-    Units match those returned by MDAnalysis's
+    without the ``0`` suffix that marks equilibrium values there (e.g. ``r_aA`` for
+    ``r_aA0``). Units match those returned by MDAnalysis's
     ``calc_bonds``/``calc_angles``/``calc_dihedrals``.
+
+    .. versionadded:: 0.6.0
+
+    .. versionchanged:: 0.7.0
+       Results renamed to follow ``BoreschRestraintGeometry``: ``bond``,
+       ``angle1``, ``angle2``, ``dihedral1``, ``dihedral2`` and ``dihedral3``
+       are now ``r_aA``, ``theta_A``, ``theta_B``, ``phi_A``, ``phi_B`` and
+       ``phi_C``.
     """
 
     _analysis_algorithm_is_parallelizable = False

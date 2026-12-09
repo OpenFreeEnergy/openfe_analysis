@@ -160,8 +160,8 @@ def plot_boresch_restraint(
     restraint_data: Mapping[str, Sequence[npt.ArrayLike]],
     reference_values: Mapping[str, float] | None = None,
     *,
-    windows: Sequence[int] | None = None,
-    window_labels: Sequence[str] | None = None,
+    windows: list[int] | None = None,
+    window_labels: list[str] | None = None,
 ) -> Figure:
     """
     Plot Boresch restraint analysis results for selected lambda windows.
@@ -181,10 +181,10 @@ def plot_boresch_restraint(
         Reference values are drawn as dashed horizontal lines, and
         dihedrals with a reference value are shifted by multiples of
         2 pi to lie within pi of it.
-    windows : Sequence[int] | None
+    windows : list[int] | None
         Lambda window indices to plot (negative indices count from the
         end). Defaults to the first and last window.
-    window_labels : Sequence[str] | None
+    window_labels : list[str] | None
         Legend labels, one per entry of ``windows``.
         Defaults to ``lambda_{index}``, using non-negative indices.
 
@@ -192,15 +192,18 @@ def plot_boresch_restraint(
     -------
     matplotlib.figure.Figure
         Figure containing the six restraint time-series plots.
-        Angles and dihedrals are plotted in degrees.
+        Time is plotted in nanoseconds, and angles and dihedrals in degrees.
 
     Raises
     ------
     ValueError
-        If ``restraint_data`` is missing a quantity or contains no windows,
-        ``windows`` is empty or contains out-of-range indices,
-        ``window_labels`` does not match ``windows`` in length, or
-        ``reference_values`` contains unknown keys.
+        If ``restraint_data`` is missing a quantity, contains no windows, or
+        has a different number of windows for different quantities,
+        ``windows`` is empty, contains out-of-range indices or duplicates,
+        ``window_labels`` contains duplicates or does not match ``windows``
+        in length, or ``reference_values`` contains unknown keys.
+    TypeError
+        If ``windows`` contains non-integer entries.
     """
     quantities = {
         "r_aA": r"$r_{aA}$ (H0-G0) [Å]",
@@ -217,6 +220,13 @@ def plot_boresch_restraint(
     if missing:
         raise ValueError(f"restraint_data is missing keys: {sorted(missing)}")
 
+    n_windows_per_key = {key: len(restraint_data[key]) for key in quantities}
+    if len(set(n_windows_per_key.values())) != 1:
+        raise ValueError(
+            "All restraint_data entries must have the same number of windows, "
+            f"got {n_windows_per_key}"
+        )
+
     n_windows = len(restraint_data["r_aA"])
     if not n_windows:
         raise ValueError("restraint_data contains no windows")
@@ -224,28 +234,44 @@ def plot_boresch_restraint(
     if windows is None:
         windows = [0, n_windows - 1] if n_windows > 1 else [0]
 
-    windows = list(windows)
-    if not windows:
+    if len(windows) == 0:
         raise ValueError("At least one window must be selected")
+
+    if not all(isinstance(w, (int, np.integer)) for w in windows):
+        raise TypeError(f"windows must contain integers, got {windows}")
 
     if any(not -n_windows <= w < n_windows for w in windows):
         raise ValueError(
             f"Window indices must be in [-{n_windows}, {n_windows - 1}], got {windows}"
         )
 
+    # Convert negative indices to their non-negative equivalents in
+    # [0, n_windows - 1] (e.g. -1 -> n_windows - 1), so that duplicates such as
+    # [0, -n_windows] are caught and default labels use the actual window index.
     windows = [w % n_windows for w in windows]
+    if len(set(windows)) != len(windows):
+        raise ValueError(f"windows must not contain duplicates, got {windows}")
 
     if window_labels is None:
         window_labels = [f"lambda_{w}" for w in windows]
+    elif isinstance(window_labels, str):
+        raise ValueError("window_labels must be a list of labels, not a single string")
     elif len(window_labels) != len(windows):
         raise ValueError("window_labels must match windows in length")
+    elif len(set(window_labels)) != len(window_labels):
+        raise ValueError(f"window_labels must be unique, got {window_labels}")
 
     reference_values = reference_values or {}
     unknown = reference_values.keys() - quantities.keys()
     if unknown:
         raise ValueError(f"Unknown keys in reference_values: {sorted(unknown)}")
 
+    time_ns = np.asarray(time_ps) / 1000
+
     fig, axes = plt.subplots(2, 3, figsize=(9, 4.5), sharex=True, layout="constrained")
+
+    window_handles: list[Artist] = []
+    reference_handle: Artist | None = None
 
     for ax, (key, y_label) in zip(axes.flat, quantities.items()):
         reference = reference_values.get(key)
@@ -258,28 +284,33 @@ def plot_boresch_restraint(
 
             if key != "r_aA":
                 values = np.degrees(values)
-            ax.plot(time_ps, values, label=label)
+            (line,) = ax.plot(time_ns, values, label=label)
+            if key == "r_aA":
+                window_handles.append(line)
 
         if reference is not None:
             if key != "r_aA":
                 reference = np.degrees(reference)
-            ax.axhline(reference, linestyle="--", color="black", label="Reference")
+            reference_handle = ax.axhline(
+                reference, linestyle="--", color="black", label="Reference"
+            )
 
         ax.set_ylabel(y_label)
 
     for ax in axes[-1]:
-        ax.set_xlabel("Time [ps]")
+        ax.set_xlabel("Time [ns]")
 
-    legend_entries: dict[str, Artist] = {}
-    for ax in axes.flat:
-        handles, labels = ax.get_legend_handles_labels()
-        legend_entries.update(zip(labels, handles))
+    handles = [*window_handles]
+    labels = [*window_labels]
+    if reference_handle is not None:
+        handles.append(reference_handle)
+        labels.append("Reference")
 
     fig.legend(
-        handles=legend_entries.values(),
-        labels=legend_entries.keys(),
+        handles=handles,
+        labels=labels,
         loc="outside lower center",
-        ncols=min(len(legend_entries), 4),
+        ncols=min(len(handles), 4),
         frameon=False,
     )
 
