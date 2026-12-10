@@ -408,3 +408,14 @@ class TestSymmetryCorrectedLigandRMSDHeavyAtoms:
             [0.0, expected],
             atol=1e-6,
         )
+
+    def test_sanitising_unsanitised_rdmol_fixes_error(self):
+        smiles = "[H]C([H])([H])C(=O)O[H]"
+        ag, _, _ = _universe_from_smiles(smiles)
+        rdmol = Chem.MolFromSmiles(smiles, sanitize=False)
+
+        with pytest.raises(ValueError, match="requires a sanitised rdmol"):
+            SymmetryCorrectedLigandRMSD(ag, rdmol=rdmol, heavy_atoms_only=True)
+
+        Chem.SanitizeMol(rdmol)  # keeps all 8 atoms
+        SymmetryCorrectedLigandRMSD(ag, rdmol=rdmol, heavy_atoms_only=True).run()

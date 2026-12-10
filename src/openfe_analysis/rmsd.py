@@ -169,6 +169,8 @@ class SymmetryCorrectedLigandRMSD(AnalysisBase):
         If ``rdmol`` is ``None`` and no bonds are found on the atomgroup.
     ValueError
         If the number of atoms in ``atomgroup`` and ``rdmol`` do not match.
+    ValueError
+        If ``heavy_atoms_only`` is ``True`` and ``rdmol`` has not been sanitised.
     """
 
     _analysis_algorithm_is_parallelizable = False
@@ -177,12 +179,10 @@ class SymmetryCorrectedLigandRMSD(AnalysisBase):
         self,
         atomgroup: mda.AtomGroup,
         rdmol: Optional[Chem.Mol] = None,
-        *,
         heavy_atoms_only: bool = False,
         **kwargs,
     ):
         super().__init__(atomgroup.universe.trajectory, **kwargs)
-        self._ag = atomgroup
         if rdmol is None:
             try:
                 has_bonds = len(atomgroup.bonds) > 0
@@ -201,44 +201,43 @@ class SymmetryCorrectedLigandRMSD(AnalysisBase):
                     f"{rdmol.GetNumAtoms()} atoms."
                 )
         self._mol = rdmol if rdmol is not None else atomgroup.convert_to("RDKIT")
-        self._am = Chem.rdmolops.GetAdjacencyMatrix(self._mol)
-        self._atom_indices: np.ndarray | None = None
-        if heavy_atoms_only:
-            heavy_atoms = [atom for atom in self._mol.GetAtoms() if atom.GetAtomicNum() > 1]
-
-            self._atom_indices = np.array(
-                [atom.GetIdx() for atom in heavy_atoms],
-                dtype=int,
+        if heavy_atoms_only and self._mol.NeedsUpdatePropertyCache():
+            raise ValueError(
+                "heavy_atoms_only=True requires a sanitised rdmol, as the number "
+                "of hydrogens on each heavy atom is read from RDKit's valence "
+                "information. Call Chem.SanitizeMol(rdmol) (or "
+                "rdmol.UpdatePropertyCache()) before passing it in."
             )
+        atoms = [
+            atom for atom in self._mol.GetAtoms() if not heavy_atoms_only or atom.GetAtomicNum() > 1
+        ]
+        atom_indices = np.array([atom.GetIdx() for atom in atoms], dtype=int)
 
+        # Positions are read from this (sub-)group each frame
+        self._ag = atomgroup[atom_indices]
+        adjacency = Chem.rdmolops.GetAdjacencyMatrix(self._mol)
+        self._am = adjacency[np.ix_(atom_indices, atom_indices)]
+        if heavy_atoms_only:
             # Preserve hydrogen-dependent symmetry constraints without
             # enumerating permutations of the hydrogen atoms themselves.
             self._aprops = np.array(
                 [
                     atom.GetAtomicNum() + 1000 * atom.GetTotalNumHs(includeNeighbors=True)
-                    for atom in heavy_atoms
+                    for atom in atoms
                 ]
             )
-
-            self._am = self._am[np.ix_(self._atom_indices, self._atom_indices)]
         else:
-            self._aprops = np.array([atom.GetAtomicNum() for atom in self._mol.GetAtoms()])
+            self._aprops = np.array([atom.GetAtomicNum() for atom in atoms])
 
     def _prepare(self):
         self.results.rmsd = np.zeros(self.n_frames, dtype=np.float64)
         # reference is taken from the first analyzed frame, not necessarily frame 0
-        self._reference = self._get_positions()
+        self._reference = self._ag.positions.copy()
         self._isomorphisms: list | None = None
-
-    def _get_positions(self) -> np.ndarray:
-        positions = self._ag.positions
-        if self._atom_indices is not None:
-            return positions[self._atom_indices]  # heavy atoms only
-        return positions.copy()
 
     def _single_frame(self) -> None:
         frame_rmsd, isomorphisms, _ = srmsd._rmsd_isomorphic_core(
-            coords1=self._get_positions(),
+            coords1=self._ag.positions.copy(),
             coords2=self._reference,
             aprops1=self._aprops,
             aprops2=self._aprops,
