@@ -44,7 +44,7 @@ Installation is done via the conda package manager, simply:
 For further guidance on using the conda package manager, please consult our [installation guide](https://docs.openfree.energy/en/stable/installation.html)
 
 ## Uploading test data to Cloudflare R2
-
+**If you are an external developer, include a link to the proposed test data hosted at your preferred location (github, zenodo, etc.), and if your PR is approved, a core developer will upload the data to data.openfe.org.
 Test datasets are hosted at [data.openfe.org](https://data.openfe.org/) using content-addressed, immutable URLs.
 
 You will need [Pixi](https://pixi.prefix.dev/) installed and access to the OpenFE Cloudflare R2 bucket.
