@@ -18,23 +18,23 @@ class TestBoreschRestraintAnalysis:
         result = BoreschRestraintAnalysis(atoms).run(step=25)
 
         expected = {
-            "bond": [],
-            "angle1": [],
-            "angle2": [],
-            "dihedral1": [],
-            "dihedral2": [],
-            "dihedral3": [],
+            "r_aA": [],
+            "theta_A": [],
+            "theta_B": [],
+            "phi_A": [],
+            "phi_B": [],
+            "phi_C": [],
         }
         for _ in mda_universe.trajectory[::25]:
             box = atoms.dimensions
-            expected["bond"].append(calc_bonds(atoms[0].position, atoms[3].position, box=box))
-            expected["angle1"].append(
+            expected["r_aA"].append(calc_bonds(atoms[0].position, atoms[3].position, box=box))
+            expected["theta_A"].append(
                 calc_angles(atoms[1].position, atoms[0].position, atoms[3].position, box=box)
             )
-            expected["angle2"].append(
+            expected["theta_B"].append(
                 calc_angles(atoms[0].position, atoms[3].position, atoms[4].position, box=box)
             )
-            expected["dihedral1"].append(
+            expected["phi_A"].append(
                 calc_dihedrals(
                     atoms[2].position,
                     atoms[1].position,
@@ -43,7 +43,7 @@ class TestBoreschRestraintAnalysis:
                     box=box,
                 )
             )
-            expected["dihedral2"].append(
+            expected["phi_B"].append(
                 calc_dihedrals(
                     atoms[1].position,
                     atoms[0].position,
@@ -52,7 +52,7 @@ class TestBoreschRestraintAnalysis:
                     box=box,
                 )
             )
-            expected["dihedral3"].append(
+            expected["phi_C"].append(
                 calc_dihedrals(
                     atoms[0].position,
                     atoms[3].position,
@@ -62,12 +62,12 @@ class TestBoreschRestraintAnalysis:
                 )
             )
 
-        assert_allclose(result.results.bond, expected["bond"])
-        assert_allclose(result.results.angle1, expected["angle1"])
-        assert_allclose(result.results.angle2, expected["angle2"])
-        assert_allclose(result.results.dihedral1, expected["dihedral1"])
-        assert_allclose(result.results.dihedral2, expected["dihedral2"])
-        assert_allclose(result.results.dihedral3, expected["dihedral3"])
+        assert_allclose(result.results.r_aA, expected["r_aA"])
+        assert_allclose(result.results.theta_A, expected["theta_A"])
+        assert_allclose(result.results.theta_B, expected["theta_B"])
+        assert_allclose(result.results.phi_A, expected["phi_A"])
+        assert_allclose(result.results.phi_B, expected["phi_B"])
+        assert_allclose(result.results.phi_C, expected["phi_C"])
 
     @pytest.mark.parametrize("n_atoms", [5, 7])
     def test_raises_on_wrong_atom_count(self, mda_universe, n_atoms):

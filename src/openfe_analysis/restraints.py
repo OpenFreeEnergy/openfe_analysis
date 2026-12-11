@@ -5,7 +5,7 @@ from MDAnalysis.analysis.base import AnalysisBase
 
 class BoreschRestraintAnalysis(AnalysisBase):
     """
-    Boresch restraint geometry (bond, 2 angles, 3 dihedrals) time series.
+    Boresch restraint geometry (distance, 2 angles, 3 dihedrals) time series.
 
     Parameters
     ----------
@@ -14,6 +14,21 @@ class BoreschRestraintAnalysis(AnalysisBase):
         guest atoms), matching the atom ordering used by
         ``openfe.protocols.restraint_utils.geometry.boresch``.
 
+    Attributes
+    ----------
+    results.r_aA : numpy.ndarray
+        H0-G0 distance per frame, in Å.
+    results.theta_A : numpy.ndarray
+        H1-H0-G0 angle per frame, in radians.
+    results.theta_B : numpy.ndarray
+        H0-G0-G1 angle per frame, in radians.
+    results.phi_A : numpy.ndarray
+        H2-H1-H0-G0 dihedral per frame, in radians, in (-pi, pi].
+    results.phi_B : numpy.ndarray
+        H1-H0-G0-G1 dihedral per frame, in radians, in (-pi, pi].
+    results.phi_C : numpy.ndarray
+        H0-G0-G1-G2 dihedral per frame, in radians, in (-pi, pi].
+
     Raises
     ------
     ValueError
@@ -21,11 +36,18 @@ class BoreschRestraintAnalysis(AnalysisBase):
 
     Notes
     -----
-    Bond length is reported in Angstrom; angles and dihedrals are reported
-    in radians, matching the units returned by MDAnalysis's
-    ``calc_bonds``/``calc_angles``/``calc_dihedrals``. Reported quantities
-    are, in order: the H0-G0 bond, the H1-H0-G0 and H0-G0-G1 angles, and the
-    H2-H1-H0-G0, H1-H0-G0-G1, and H0-G0-G1-G2 dihedrals.
+    Results follow the naming of ``openfe``'s ``BoreschRestraintGeometry``,
+    without the ``0`` suffix that marks equilibrium values there (e.g. ``r_aA`` for
+    ``r_aA0``). Units match those returned by MDAnalysis's
+    ``calc_bonds``/``calc_angles``/``calc_dihedrals``.
+
+    .. versionadded:: 0.6.0
+
+    .. versionchanged:: 0.7.0
+       Results renamed to follow ``BoreschRestraintGeometry``: ``bond``,
+       ``angle1``, ``angle2``, ``dihedral1``, ``dihedral2`` and ``dihedral3``
+       are now ``r_aA``, ``theta_A``, ``theta_B``, ``phi_A``, ``phi_B`` and
+       ``phi_C``.
     """
 
     _analysis_algorithm_is_parallelizable = False
@@ -39,51 +61,51 @@ class BoreschRestraintAnalysis(AnalysisBase):
         self._ag = atomgroup
 
     def _prepare(self) -> None:
-        self.results.bond = np.zeros(self.n_frames, dtype=np.float64)
-        self.results.angle1 = np.zeros(self.n_frames, dtype=np.float64)
-        self.results.angle2 = np.zeros(self.n_frames, dtype=np.float64)
-        self.results.dihedral1 = np.zeros(self.n_frames, dtype=np.float64)
-        self.results.dihedral2 = np.zeros(self.n_frames, dtype=np.float64)
-        self.results.dihedral3 = np.zeros(self.n_frames, dtype=np.float64)
+        self.results.r_aA = np.zeros(self.n_frames, dtype=np.float64)
+        self.results.theta_A = np.zeros(self.n_frames, dtype=np.float64)
+        self.results.theta_B = np.zeros(self.n_frames, dtype=np.float64)
+        self.results.phi_A = np.zeros(self.n_frames, dtype=np.float64)
+        self.results.phi_B = np.zeros(self.n_frames, dtype=np.float64)
+        self.results.phi_C = np.zeros(self.n_frames, dtype=np.float64)
 
     def _single_frame(self) -> None:
         atoms = self._ag.atoms
         box = self._ag.dimensions
 
-        self.results.bond[self._frame_index] = mda.lib.distances.calc_bonds(
+        self.results.r_aA[self._frame_index] = mda.lib.distances.calc_bonds(
             atoms[0].position,
             atoms[3].position,
             box=box,
         )
 
-        self.results.angle1[self._frame_index] = mda.lib.distances.calc_angles(
+        self.results.theta_A[self._frame_index] = mda.lib.distances.calc_angles(
             atoms[1].position,
             atoms[0].position,
             atoms[3].position,
             box=box,
         )
-        self.results.angle2[self._frame_index] = mda.lib.distances.calc_angles(
+        self.results.theta_B[self._frame_index] = mda.lib.distances.calc_angles(
             atoms[0].position,
             atoms[3].position,
             atoms[4].position,
             box=box,
         )
 
-        self.results.dihedral1[self._frame_index] = mda.lib.distances.calc_dihedrals(
+        self.results.phi_A[self._frame_index] = mda.lib.distances.calc_dihedrals(
             atoms[2].position,
             atoms[1].position,
             atoms[0].position,
             atoms[3].position,
             box=box,
         )
-        self.results.dihedral2[self._frame_index] = mda.lib.distances.calc_dihedrals(
+        self.results.phi_B[self._frame_index] = mda.lib.distances.calc_dihedrals(
             atoms[1].position,
             atoms[0].position,
             atoms[3].position,
             atoms[4].position,
             box=box,
         )
-        self.results.dihedral3[self._frame_index] = mda.lib.distances.calc_dihedrals(
+        self.results.phi_C[self._frame_index] = mda.lib.distances.calc_dihedrals(
             atoms[0].position,
             atoms[3].position,
             atoms[4].position,
