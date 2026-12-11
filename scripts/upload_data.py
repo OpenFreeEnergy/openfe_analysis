@@ -26,6 +26,7 @@ from urllib.request import Request, urlopen
 
 R2_BUCKET = "ci-data"
 BASE_URL = "https://data.openfe.org"
+# cache up to a year, since we content address everything anyway
 CACHE_CONTROL = "public, max-age=31536000, immutable"
 API_BASE = "https://api.cloudflare.com/client/v4"
 # Conservative ceiling for Wrangler/Cloudflare REST single-object uploads.
