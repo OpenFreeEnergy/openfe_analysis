@@ -216,7 +216,6 @@ def plot_boresch_restraint(
     dihedrals = {"phi_A", "phi_B", "phi_C"}
 
     missing = quantities.keys() - restraint_data.keys()
-
     if missing:
         raise ValueError(f"restraint_data is missing keys: {sorted(missing)}")
 
@@ -227,7 +226,7 @@ def plot_boresch_restraint(
             f"got {n_windows_per_key}"
         )
 
-    n_windows = len(restraint_data["r_aA"])
+    n_windows = n_windows_per_key["r_aA"]
     if not n_windows:
         raise ValueError("restraint_data contains no windows")
 

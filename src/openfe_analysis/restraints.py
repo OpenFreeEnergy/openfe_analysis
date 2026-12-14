@@ -43,7 +43,7 @@ class BoreschRestraintAnalysis(AnalysisBase):
 
     .. versionadded:: 0.6.0
 
-    .. versionchanged:: 0.7.0
+    .. versionchanged:: 0.8.0
        Results renamed to follow ``BoreschRestraintGeometry``: ``bond``,
        ``angle1``, ``angle2``, ``dihedral1``, ``dihedral2`` and ``dihedral3``
        are now ``r_aA``, ``theta_A``, ``theta_B``, ``phi_A``, ``phi_B`` and

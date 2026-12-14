@@ -62,7 +62,7 @@ def time_ps():
 
 @pytest.fixture
 def restraint_data(time_ps):
-    # Small values (< pi) so that dihedral wrapping around a reference of 0-5 rad
+    # Small values (< pi) so that dihedral wrapping around a reference of 0-0.5 rad
     # does not alter them in the tests that do not exercise wrapping.
 
     return {
