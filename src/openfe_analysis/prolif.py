@@ -21,7 +21,9 @@ class ProLIFAnalysis:
     universe
         MDAnalysis Universe containing topology and trajectory.
     ligand_ag
-        mda.AtomGroup representing the ligand.
+        mda.AtomGroup representing the ligand. For a hybrid topology, select a
+        single end state (e.g. with ``select_state_atoms``), otherwise RDKit
+        cannot infer bond orders and charges.
     water_order
         Maximum WaterBridge interaction order (water-water interaction).
         Only used if "WaterBridge" is tracked.
@@ -209,8 +211,8 @@ class ProLIFAnalysis:
         converter_kwargs
             Two dicts: (ligand_kwargs, protein_kwargs) forwarded to the MDAnalysis→RDKit
             converter. If None, we default to:
-              - ligand: {"inferrer": None, "implicit_hydrogens": False}  (avoid valence issues)
-              - protein: {"implicit_hydrogens": False}                  (use topology bonds)
+              - ligand: {"implicit_hydrogens": False}   (bond orders and charges inferred)
+              - protein: {"implicit_hydrogens": False}  (use topology bonds)
 
         Returns
         -------
@@ -235,9 +237,10 @@ class ProLIFAnalysis:
         self.protein_ag = self._select_pocket(traj)
 
         if converter_kwargs is None:
-            # Avoid Valence errors
+            # Ligand keeps MDAnalysis' default inferrer, so aromaticity and charges
+            # are available for e.g. PiStacking and ionic interactions
             converter_kwargs = (
-                {"inferrer": None, "implicit_hydrogens": False},  # ligand
+                {"implicit_hydrogens": False},  # ligand
                 {"implicit_hydrogens": False},  # protein
             )
 

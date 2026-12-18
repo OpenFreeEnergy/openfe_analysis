@@ -126,7 +126,7 @@ def test_plot_prolif_lignetwork_builds_ligand_mol_and_delegates(make_fp, make_ag
 
     assert view == "fake-view"
     assert patch_from_mda[0]["ag"] is ligand_ag
-    assert patch_from_mda[0]["kwargs"]["inferrer"] is None
+    assert "inferrer" not in patch_from_mda[0]["kwargs"]
     assert patch_from_mda[0]["kwargs"]["implicit_hydrogens"] is False
     assert patch_from_mda[0]["kwargs"]["use_segid"] == fp.use_segid
     assert fp.calls["lignetwork"]["mol"] is patch_from_mda[0]["mol"]

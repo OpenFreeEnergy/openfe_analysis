@@ -7,6 +7,7 @@ from rdkit.Chem import Lipinski
 
 from openfe_analysis.prolif import ProLIFAnalysis
 from openfe_analysis.reader import FEReader
+from openfe_analysis.utils.universe_utils import select_state_atoms
 
 
 @pytest.fixture
@@ -19,8 +20,11 @@ def universe(simulation_skipped_nc, hybrid_system_skipped_pdb):
 
 @pytest.fixture
 def ligand_ag(universe):
-    """The ligand AtomGroup (resname UNK)."""
-    return universe.select_atoms("resname UNK")
+    """
+    The ligand AtomGroup (resname UNK), end state A only: the hybrid ligand
+    holds both end states, so its bond orders could not be inferred.
+    """
+    return universe.select_atoms("resname UNK") & select_state_atoms(universe, "A")
 
 
 def test_prolifanalysis_runs_vdwcontact(universe, ligand_ag):

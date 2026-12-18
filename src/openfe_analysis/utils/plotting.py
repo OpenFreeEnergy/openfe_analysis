@@ -193,7 +193,6 @@ def plot_prolif_lignetwork(
     if ligand_mol is None:
         ligand_mol = plf.Molecule.from_mda(
             ligand_ag,
-            inferrer=None,
             implicit_hydrogens=False,
             use_segid=fingerprint.use_segid,
         )
@@ -301,7 +300,6 @@ def plot_prolif_3d(
     if ligand_mol is None:
         ligand_mol = plf.Molecule.from_mda(
             ligand_ag,
-            inferrer=None,
             implicit_hydrogens=False,
             use_segid=fingerprint.use_segid,
         )
