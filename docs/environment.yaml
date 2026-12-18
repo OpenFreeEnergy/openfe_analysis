@@ -9,4 +9,5 @@ dependencies:
 - furo
 - spyrmsd
 - rdkit
+- prolif>=2.1.0
 - myst-nb
