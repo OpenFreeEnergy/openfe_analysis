@@ -128,7 +128,7 @@ jobs:
             ~/.cache/openfe_analysis
             # macOS cache location
             ~/Library/Caches/openfe_analysis
-          key: pooch-${{ matrix.os }}-v2
+          key: pooch-${{ runner.os }}-v2
 
       - name: Install built wheel with test dependencies
         shell: bash
