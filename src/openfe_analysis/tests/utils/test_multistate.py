@@ -106,6 +106,23 @@ def test_simulation_skipped_nc_no_positions_box_vectors_frame1(
     assert skipped_dataset.variables["positions"][1][0].mask.all()
 
 
+def test_get_unitcell_non_periodic(tmp_path):
+    """Non-periodic datasets without box_vectors should return None."""
+    ncfile = tmp_path / "vacuum.nc"
+    with nc.Dataset(ncfile, "w", format="NETCDF4") as ds:
+        ds.createDimension("iteration", 2)
+        ds.createDimension("replica", 1)
+        ds.createDimension("atom", 2)
+        ds.createDimension("spatial", 3)
+        pos = ds.createVariable("positions", "f4", ("iteration", "replica", "atom", "spatial"))
+        pos.units = "nanometer"
+        pos[:] = np.zeros((2, 1, 2, 3), dtype=np.float32)
+
+    with nc.Dataset(ncfile, "r") as ds:
+        assert "box_vectors" not in ds.variables
+        assert _get_unitcell(ds, 0, 0) is None
+
+
 def test_trajectory_invalid_index_method(tmp_path):
     dummy_input = tmp_path / "dummy.nc"
     dummy_output = tmp_path / "out.nc"

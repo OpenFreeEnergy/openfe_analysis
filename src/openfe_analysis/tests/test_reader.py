@@ -183,3 +183,118 @@ def test_simulation_skipped_nc(simulation_skipped_nc, hybrid_system_skipped_pdb)
     with pytest.raises(mda.exceptions.NoDataError, match="This Timestep has no velocities"):
         u.atoms.velocities
     u.trajectory.close()
+
+
+@pytest.fixture
+def vacuum_trajectory(tmp_path, mcmc_serialized):
+    pdb_path = tmp_path / "vacuum.pdb"
+    nc_path = tmp_path / "vacuum.nc"
+    pdb_path.write_text(
+        "ATOM      1  C1  UNK A   1       0.000   0.000   0.000  1.00  0.00           C\n"
+        "ATOM      2  C2  UNK A   1       1.500   0.000   0.000  1.00  0.00           C\n"
+        "ATOM      3  O1  UNK A   1       2.200   1.200   0.000  1.00  0.00           O\n"
+        "END\n"
+    )
+    rng = np.random.default_rng(42)
+    positions = rng.normal(loc=0.0, scale=0.2, size=(3, 2, 3, 3)).astype(np.float32)
+    positions[1] += 0.5
+    positions[2] += 1.0
+    state_map = np.array([[0, 1], [1, 0], [0, 1]], dtype=np.int32)
+
+    with nc.Dataset(nc_path, "w", format="NETCDF4") as ds:
+        ds.PositionInterval = 1
+        ds.createDimension("iteration", 3)
+        ds.createDimension("replica", 2)
+        ds.createDimension("state", 2)
+        ds.createDimension("atom", 3)
+        ds.createDimension("spatial", 3)
+
+        pos = ds.createVariable("positions", "f4", ("iteration", "replica", "atom", "spatial"))
+        pos.units = "nanometer"
+        pos[:] = positions
+
+        states = ds.createVariable("states", "i4", ("iteration", "replica"))
+        states[:] = state_map
+
+        mcmc_grp = ds.createGroup("mcmc_moves")
+        move0 = mcmc_grp.createVariable("move0", str, ("state",))
+        move0[0] = mcmc_serialized
+        move0[1] = mcmc_serialized
+
+    return pdb_path, nc_path, positions, state_map
+
+
+def test_fereader_periodic_is_true(simulation_nc, hybrid_system_pdb):
+    u = mda.Universe(hybrid_system_pdb, simulation_nc, format=FEReader, index=0)
+    try:
+        assert u.trajectory.is_periodic is True
+    finally:
+        u.trajectory.close()
+
+
+@pytest.mark.parametrize("index_method", ["state", "replica"])
+@pytest.mark.parametrize("convert_units", [True, False])
+@pytest.mark.parametrize("from_dataset", [False, True])
+def test_fereader_vacuum_trajectory(vacuum_trajectory, index_method, convert_units, from_dataset):
+    from unittest.mock import patch
+
+    pdb_path, nc_path, positions, state_map = vacuum_trajectory
+    scale = 10.0 if convert_units else 1.0
+
+    with patch("openfe_analysis.reader.multistate._get_unitcell") as mock_get_unitcell:
+        if from_dataset:
+            ds = nc.Dataset(nc_path, "r")
+            u = mda.Universe(
+                pdb_path,
+                ds,
+                format="MultiStateReporter",
+                index=0,
+                index_method=index_method,
+                convert_units=convert_units,
+            )
+        else:
+            ds = None
+            u = mda.Universe(
+                pdb_path,
+                nc_path,
+                format=FEReader,
+                index=0,
+                index_method=index_method,
+                convert_units=convert_units,
+            )
+
+        try:
+            assert u.trajectory.is_periodic is False
+            assert len(u.atoms) == 3
+            assert len(u.trajectory) == 3
+            assert u.trajectory.dt == pytest.approx(2.5)
+            for idx, ts in enumerate(u.trajectory):
+                assert ts.time == pytest.approx(idx * 2.5)
+                assert ts.dimensions is None
+                assert u.dimensions is None
+                rep = int(np.where(state_map[idx] == 0)[0][0]) if index_method == "state" else 0
+                assert_allclose(u.atoms.positions, positions[idx, rep] * scale, atol=1e-6)
+            mock_get_unitcell.assert_not_called()
+        finally:
+            u.trajectory.close()
+            if ds is not None:
+                ds.close()
+
+
+def test_fereader_vacuum_structural_analysis(vacuum_trajectory):
+    from openfe_analysis.rmsd import LigandCOMDrift, RMSDAnalysis
+    from openfe_analysis.transformations import Aligner
+
+    pdb_path, nc_path, _, _ = vacuum_trajectory
+    u = mda.Universe(pdb_path, nc_path, format=FEReader, index=0)
+    try:
+        u.trajectory.add_transformations(Aligner(u.atoms))
+        u.transfer_to_memory()
+        rmsd_res = RMSDAnalysis(u.atoms).run()
+        drift_res = LigandCOMDrift(u.atoms).run()
+        assert rmsd_res.results.rmsd.shape == (3,)
+        assert rmsd_res.results.rmsd[0] == pytest.approx(0.0)
+        assert drift_res.results.com_drift.shape == (3,)
+        assert drift_res.results.com_drift[0] == pytest.approx(0.0)
+    finally:
+        u.trajectory.close()
