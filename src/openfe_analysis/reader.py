@@ -72,6 +72,7 @@ class FEReader(ReaderBase):
     _frame_index: int
     _dataset: nc.Dataset
     _dataset_owner: bool
+    _is_periodic: bool
 
     format = "MultiStateReporter"
 
@@ -126,6 +127,7 @@ class FEReader(ReaderBase):
         # The MDAnalysis trajectory "dt" is the iteration dt
         # multiplied by the number of iterations between frames.
         self._dt = _determine_iteration_dt(self._dataset) * np.diff(self._frames)[0]
+        self._is_periodic = "box_vectors" in self._dataset.variables
         self._read_frame(0)
 
     @staticmethod
@@ -148,6 +150,10 @@ class FEReader(ReaderBase):
     @property
     def index_method(self) -> str:
         return self._index_method
+
+    @property
+    def is_periodic(self) -> bool:
+        return self._is_periodic
 
     @staticmethod
     def parse_n_atoms(filename, **kwargs) -> int:
@@ -190,7 +196,7 @@ class FEReader(ReaderBase):
             rep = self._multistate_index
 
         pos = multistate._replica_positions_at_frame(self._dataset, rep, frame)
-        dim = multistate._get_unitcell(self._dataset, rep, frame)
+        dim = multistate._get_unitcell(self._dataset, rep, frame) if self._is_periodic else None
 
         if pos is None:
             errmsg = (

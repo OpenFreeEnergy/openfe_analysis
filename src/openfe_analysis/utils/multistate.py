@@ -201,9 +201,13 @@ def _get_unitcell(
     -------
     Optional[Tuple[lx, ly, lz, alpha, beta, gamma]]
         Unit cell lengths and angles in angstroms and degrees.
-        If box_vectors are masked (i.e. they were not stored at this frame),
-        will return ``None``.
+        Returns ``None`` if ``box_vectors`` is absent (e.g. non-periodic /
+        vacuum simulations) or masked at this frame.
     """
+    # Case: non-periodic simulation (no box_vectors variable stored)
+    if "box_vectors" not in dataset.variables:
+        return None
+
     # Case: no box_vectors were stored at this frame
     if dataset.variables["box_vectors"][frame_num][replica_index].mask.all():
         return None
